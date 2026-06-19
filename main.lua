@@ -1,6 +1,18 @@
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
--- Key Database (Add your generated keys here)
+-- Auto Link Opener on execution
+local discordInvite = "https://discord.gg/v6uwvr6HS8"
+if setclipboard then
+    setclipboard(discordInvite)
+end
+
+-- Fallback method to prompt the player if their executor lacks direct browser opening permissions
+pcall(function()
+    local guiService = game:GetService("GuiService")
+    guiService:OpenBrowserWindow(discordInvite)
+end)
+
+-- Key Database
 local AcceptedKeys = {
     -- Weekly Keys
     "BHoipaf091niugDUY3",
@@ -32,7 +44,6 @@ local Window = Rayfield:CreateWindow({
       Invite = "",
       RememberJoins = true
    },
-   -- Key System Integration
    KeySystem = true,
    KeySettings = {
       Title = "Dorna Hub | Verification",
@@ -49,13 +60,14 @@ local Window = Rayfield:CreateWindow({
 local VirtualInputManager = game:GetService("VirtualInputManager")
 local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
+local Lighting = game:GetService("Lighting")
 local localPlayer = Players.LocalPlayer
 
 -- Global Configuration
 local Config = {
     Enabled = false,
     AFKRouteEnabled = false,
-    Webhook = "Discord-Webhook-Here",
+    Webhook = "", -- Enter your actual Discord Webhook URL here
     StatName = "Cash",
     HoldDuration = 0.06,
     IntervalDuration = 0.05,
@@ -81,7 +93,7 @@ end
 
 -- Discord Notification Delivery Pipeline
 local function sendDiscordNotification(amountMade)
-    if Config.Webhook == "YOUR_WEBHOOK_URL_HERE" or Config.Webhook == "" then return end
+    if not Config.Webhook or Config.Webhook == "" or Config.Webhook == "YOUR_WEBHOOK_URL_HERE" then return end
     
     local data = {
         ["embeds"] = {{
@@ -204,64 +216,4 @@ task.spawn(function()
                     if Config.CurrentWaypointIndex < #StraightawayWaypoints then
                         Config.CurrentWaypointIndex = Config.CurrentWaypointIndex + 1
                     else
-                        Config.CurrentWaypointIndex = 1 
-                    end
-                end
-            end
-        end
-    end
-end)
-
---- UI Tab Setup ---
-local MainTab = Window:CreateTab("Main Framework", 0)
-
-MainTab:CreateSection("Automation Matrix")
-
-MainTab:CreateToggle({
-   Name = "Auto-Wheelie",
-   CurrentValue = false,
-   Flag = "WheelieToggle",
-   Callback = function(Value)
-       Config.Enabled = Value
-   end,
-})
-
-MainTab:CreateToggle({
-    Name = "Auto AFK Route",
-    CurrentValue = false,
-    Flag = "AFKRouteToggle",
-    Callback = function(Value)
-        if Value and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
-            local root = localPlayer.Character.HumanoidRootPart
-            local startPos = root.Position
-            local forwardDirection = root.CFrame.LookVector
-            
-            StraightawayWaypoints = {
-                startPos,
-                startPos + (forwardDirection * 400),
-                startPos + (forwardDirection * 800),
-                startPos + (forwardDirection * 1200)
-            }
-            Config.CurrentWaypointIndex = 1
-            Config.AFKRouteEnabled = true
-            drawPathLines()
-        else
-            Config.AFKRouteEnabled = false
-            clearVisualLines()
-        end
-    end,
-})
-
-MainTab:CreateSection("Precision Physics Tuning")
-
-MainTab:CreateSlider({
-   Name = "W Key Pulse Length (Sec)",
-   Min = 0.01,
-   Max = 1.0,
-   CurrentValue = 0.06,
-   Increment = 0.01,
-   ValueName = "Seconds",
-   Callback = function(Value)
-       Config.HoldDuration = Value
-   end,
-})
+                        Config
