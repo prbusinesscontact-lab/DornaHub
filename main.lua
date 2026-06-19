@@ -1,9 +1,27 @@
 local Rayfield = loadstring(game:HttpGet('https://sirius.menu/rayfield'))()
 
+-- Key Database (Add your generated keys here)
+local AcceptedKeys = {
+    -- Weekly Keys
+    "BHoipaf091niugDUY3",
+    "Xk92LzPq71mNvbWq4K",
+    "JpR5tW8mQ0vB1zXy9L",
+    
+    -- Monthly Keys
+    "M7zPq91kLwbN2xTuV5",
+    "KjH8gF3dS2aQ1wErTy",
+    "ZxCvB65nM43lLkJiHg",
+    
+    -- Lifetime Keys
+    "LIFETIME_aN89uIop12mKxB",
+    "LIFETIME_qWerty7890uiOp",
+    "LIFETIME_zXyWvUtSrQpOnM"
+}
+
 local Window = Rayfield:CreateWindow({
    Name = "Dorna SVM2",
-   LoadingTitle = "discord.gg/YugE36557n",
-   LoadingSubtitle = "By DornaHub",
+   LoadingTitle = "Dorna Hub",
+   LoadingSubtitle = "By xyaz & AI",
    ConfigurationSaving = {
       Enabled = true,
       FolderName = "StreetVoltMiami",
@@ -14,7 +32,17 @@ local Window = Rayfield:CreateWindow({
       Invite = "",
       RememberJoins = true
    },
-   KeySystem = false
+   -- Key System Integration
+   KeySystem = true,
+   KeySettings = {
+      Title = "Dorna Hub | Verification",
+      Subtitle = "Key System",
+      Note = "Enter your weekly, monthly, or lifetime authorization key.",
+      FileName = "DornaHubKeyConfig", 
+      SaveKey = true, 
+      GrabKeyFromUrl = false, 
+      Key = AcceptedKeys
+   }
 })
 
 -- Services
@@ -23,16 +51,21 @@ local Players = game:GetService("Players")
 local HttpService = game:GetService("HttpService")
 local localPlayer = Players.LocalPlayer
 
--- Global Configuration (Lowered hold duration to drop the scooter's angle)
+-- Global Configuration
 local Config = {
     Enabled = false,
+    AFKRouteEnabled = false,
     Webhook = "Discord-Webhook-Here",
     StatName = "Cash",
-    HoldDuration = 0.06,       -- Decreased to 0.06s to keep the front end lower
-    IntervalDuration = 0.05    -- Maintained fast recovery rate
+    HoldDuration = 0.06,
+    IntervalDuration = 0.05,
+    CurrentWaypointIndex = 1
 }
 
+-- Real Track Waypoints
+local StraightawayWaypoints = {}
 local lastMoneyValue = 0
+local activeVisualLines = {}
 
 -- Safe function to pull core currency numbers
 local function getMoneyBalance()
@@ -79,13 +112,46 @@ local function tapControlKey()
     VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.LeftControl, false, game)
 end
 
+-- Render Path Lines (3D Visualizer)
+local function clearVisualLines()
+    for _, line in ipairs(activeVisualLines) do
+        if line then pcall(function() line:Destroy() end) end
+    end
+    table.clear(activeVisualLines)
+end
+
+local function drawPathLines()
+    clearVisualLines()
+    if not Config.AFKRouteEnabled or #StraightawayWaypoints < 2 then return end
+    
+    for i = 1, #StraightawayWaypoints - 1 do
+        local pA = StraightawayWaypoints[i]
+        local pB = StraightawayWaypoints[i+1]
+        
+        local part = Instance.new("Part")
+        part.Name = "RouteVisualLine"
+        part.Anchored = true
+        part.CanCollide = false
+        part.Color = Color3.fromRGB(0, 255, 120)
+        part.Material = Enum.Material.Neon
+        part.Transparency = 0.4
+        
+        local dist = (pA - pB).Magnitude
+        part.Size = Vector3.new(0.5, 0.5, dist)
+        part.CFrame = CFrame.new(pA:Lerp(pB, 0.5), pB)
+        part.Parent = workspace
+        
+        table.insert(activeVisualLines, part)
+    end
+end
+
 -- Dedicated Low-Stance Macro Thread
 task.spawn(function()
     local wasEnabled = false
     
     while true do
-        if Config.Enabled then
-            -- Lift front wheel on initialization
+        task.wait(0.01)
+        if Config.Enabled or Config.AFKRouteEnabled then
             if not wasEnabled then
                 tapControlKey()
                 task.wait(0.1) 
@@ -94,35 +160,62 @@ task.spawn(function()
             
             lastMoneyValue = getMoneyBalance()
             
-            -- Lower power input loop to hold a lower angle
-            if not Config.Enabled then continue end
+            -- Active acceleration push
             VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.W, false, game)
             task.wait(Config.HoldDuration) 
             VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.W, false, game)
             
             task.wait(Config.IntervalDuration) 
             
-            -- Evaluate loop cycle generation profits
             local currentMoney = getMoneyBalance()
             if currentMoney > lastMoneyValue then
                 local profit = currentMoney - lastMoneyValue
                 sendDiscordNotification(profit)
             end
         else
-            -- Clean drop down when disabled
             if wasEnabled then
                 tapControlKey()
                 wasEnabled = false
             end
-            task.wait(0.1)
+        end
+    end
+end)
+
+-- Safe Dynamic Navigation Loop Thread
+task.spawn(function()
+    while true do
+        task.wait(0.02)
+        if Config.AFKRouteEnabled and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local root = localPlayer.Character.HumanoidRootPart
+            local targetPos = StraightawayWaypoints[Config.CurrentWaypointIndex]
+            
+            if targetPos then
+                local currentPosFlat = Vector3.new(root.Position.X, 0, root.Position.Z)
+                local targetPosFlat = Vector3.new(targetPos.X, 0, targetPos.Z)
+                local distance = (currentPosFlat - targetPosFlat).Magnitude
+                
+                if distance > 8 then
+                    local targetCFrame = CFrame.new(root.Position, Vector3.new(targetPos.X, root.Position.Y, targetPos.Z))
+                    root.CFrame = root.CFrame:Lerp(targetCFrame, 0.25)
+                    
+                    local currentVel = root.AssemblyLinearVelocity
+                    root.AssemblyLinearVelocity = Vector3.new(root.CFrame.LookVector.X * 65, currentVel.Y, root.CFrame.LookVector.Z * 65)
+                else
+                    if Config.CurrentWaypointIndex < #StraightawayWaypoints then
+                        Config.CurrentWaypointIndex = Config.CurrentWaypointIndex + 1
+                    else
+                        Config.CurrentWaypointIndex = 1 
+                    end
+                end
+            end
         end
     end
 end)
 
 --- UI Tab Setup ---
-local MainTab = Window:CreateTab("Main Framework", nil)
+local MainTab = Window:CreateTab("Main Framework", 0)
 
-MainTab:CreateSection("Low-Angle Automation Matrix")
+MainTab:CreateSection("Automation Matrix")
 
 MainTab:CreateToggle({
    Name = "Auto-Wheelie",
@@ -133,25 +226,30 @@ MainTab:CreateToggle({
    end,
 })
 
-MainTab:CreateSection("Networking & Webhooks")
-
-MainTab:CreateInput({
-   Name = "Discord Webhook URL",
-   PlaceholderText = "Paste webhook here...",
-   RemoveTextAfterFocusLost = false,
-   Callback = function(Text)
-       Config.Webhook = Text
-   end,
-})
-
-MainTab:CreateInput({
-   Name = "Leaderstat Money Variable",
-   CurrentValue = "Cash",
-   PlaceholderText = "e.g., Cash, Money",
-   RemoveTextAfterFocusLost = false,
-   Callback = function(Text)
-       Config.StatName = Text
-   end,
+MainTab:CreateToggle({
+    Name = "Auto AFK Route",
+    CurrentValue = false,
+    Flag = "AFKRouteToggle",
+    Callback = function(Value)
+        if Value and localPlayer.Character and localPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            local root = localPlayer.Character.HumanoidRootPart
+            local startPos = root.Position
+            local forwardDirection = root.CFrame.LookVector
+            
+            StraightawayWaypoints = {
+                startPos,
+                startPos + (forwardDirection * 400),
+                startPos + (forwardDirection * 800),
+                startPos + (forwardDirection * 1200)
+            }
+            Config.CurrentWaypointIndex = 1
+            Config.AFKRouteEnabled = true
+            drawPathLines()
+        else
+            Config.AFKRouteEnabled = false
+            clearVisualLines()
+        end
+    end,
 })
 
 MainTab:CreateSection("Precision Physics Tuning")
@@ -160,22 +258,10 @@ MainTab:CreateSlider({
    Name = "W Key Pulse Length (Sec)",
    Min = 0.01,
    Max = 1.0,
-   CurrentValue = 0.06, -- Default set lower to 0.06
+   CurrentValue = 0.06,
    Increment = 0.01,
    ValueName = "Seconds",
    Callback = function(Value)
        Config.HoldDuration = Value
-   end,
-})
-
-MainTab:CreateSlider({
-   Name = "Pulse Cooldown Gap (Sec)",
-   Min = 0.01, 
-   Max = 1.0,
-   CurrentValue = 0.05, 
-   Increment = 0.01,
-   ValueName = "Seconds",
-   Callback = function(Value)
-       Config.IntervalDuration = Value
    end,
 })
